@@ -1,0 +1,4 @@
+{"id": "FX-001", "event": "youtube_failed", "error": "wrong channel", "at": "2026-12-09T06:18:27+00:00"}
+{"id": "FX-001", "event": "ready", "duration": 100, "at": "2026-12-09T06:18:27+00:00"}
+{"id": "FX-003", "event": "youtube_failed", "error": "wrong channel", "at": "2026-12-09T06:18:27+00:00"}
+{"id": "FX-003", "event": "ready", "duration": 100, "at": "2026-12-09T06:18:27+00:00"}
