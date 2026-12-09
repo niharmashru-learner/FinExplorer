@@ -8,15 +8,36 @@ def enabled():
     return bool(os.environ.get('APPS_SCRIPT_URL') and os.environ.get('APPS_SCRIPT_KEY'))
 
 
+def url():
+    """The secret, cleaned: spaces/new lines and anything after /exec (for example a pasted ?api=ping test) removed."""
+    u = os.environ['APPS_SCRIPT_URL'].strip().strip('"\'')
+    if '/exec' in u: u = u[:u.index('/exec') + 5]
+    return u
+
+
+def describe():
+    """Safe-to-print fingerprint of the URL, to compare with Deploy > Manage deployments."""
+    u = url(); i = u.find('/macros/s/')
+    if i < 0: return f'NOT a web app URL (should look like https://script.google.com/macros/s/.../exec), starts with {u[:30]!r}'
+    dep = u[i + 10:].split('/')[0]
+    return f'deployment {dep[:6]}...{dep[-6:]}, ends with {u[-5:]!r}'
+
+
+def ping_get():
+    """GET ping, the same request as opening the link in a browser."""
+    r = httpx.get(url(), params={'api': 'ping', 'key': os.environ['APPS_SCRIPT_KEY'].strip()}, follow_redirects=True, timeout=httpx.Timeout(60, connect=20))
+    return r.status_code, r.headers.get('content-type', ''), r.text[:120]
+
+
 def call(action, retries=3, **payload):
     """POST JSON. Apps Script answers POST with a 302 to a googleusercontent URL that must be fetched with GET;
     httpx follows that redirect as a GET automatically."""
-    body = dict(payload, key=os.environ['APPS_SCRIPT_KEY'], action=action)
+    body = dict(payload, key=os.environ['APPS_SCRIPT_KEY'].strip(), action=action)
     last = None
     for i in range(retries):
         try:
-            r = httpx.post(os.environ['APPS_SCRIPT_URL'], content=json.dumps(body), headers={'Content-Type': 'application/json'},
-                           follow_redirects=True, timeout=180)
+            r = httpx.post(url(), content=json.dumps(body), headers={'Content-Type': 'application/json'},
+                           follow_redirects=True, timeout=httpx.Timeout(180, connect=30) if action != 'ping' else httpx.Timeout(60, connect=20))
             r.raise_for_status()
             if 'application/json' not in r.headers.get('content-type', ''):
                 txt = r.text[:3000].lower()

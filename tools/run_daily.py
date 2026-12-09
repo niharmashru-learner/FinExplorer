@@ -26,10 +26,18 @@ def preflight():
     problem = None
     if not (url and key): problem = 'Missing secret(s): see lines above.'
     else:
+        print('APPS_SCRIPT_URL is    :', gapps.describe())
         try: gapps.call('ping', retries=1); print('Apps Script answers   : YES, key accepted')
         except Exception as ex:
             problem = 'API key rejected: APPS_SCRIPT_KEY must equal API_KEY in the Settings tab.' if 'bad key' in str(ex) else str(ex)
-            print('Apps Script answers   : NO ->', problem)
+            print('Apps Script answers   : NO (POST) ->', problem)
+            try:
+                code, ctype, txt = gapps.ping_get()
+                print('Same URL as a browser : HTTP', code, ctype.split(';')[0], '->', txt.replace(os.environ.get('APPS_SCRIPT_KEY', '#'), '***'))
+                if '"ok":true' in txt.replace(' ', ''):
+                    problem = None; print('GET works, so the script and key are fine; carrying on (POST was slow).')
+            except Exception as ex2:
+                print('Same URL as a browser : NO ->', ex2)
     print('===========================================')
     if problem and os.environ.get('GITHUB_STEP_SUMMARY'):
         open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write(f'## ❌ Preflight failed\n{problem}\n')
