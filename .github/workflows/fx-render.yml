@@ -1,0 +1,98 @@
+name: finexplorer render
+run-name: "${{ github.event_name == 'schedule' && 'Scheduled catch-up (today + tomorrow)' || format('Render {0}{1}', inputs.ids || inputs.date || 'today', inputs.force && ' (force)' || '') }}"
+
+on:
+  schedule:
+    # Catch-up runs (IST): 03:13, 09:13, 15:13. Each makes every video for TODAY and TOMORROW that is not ready yet.
+    # YouTube publishes at the Slot time from the Sheet, not at these times.
+    - cron: '43 21 * * *'
+    - cron: '43 3 * * *'
+    - cron: '43 9 * * *'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Date (YYYY-MM-DD, IST). Empty = today + tomorrow'
+        required: false
+        default: ''
+      ids:
+        description: 'Specific IDs, comma-separated (e.g. FX-004). Overrides date'
+        required: false
+        default: ''
+      force:
+        description: 'Make again even if already ready'
+        type: boolean
+        default: false
+
+concurrency:
+  group: fx-render
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Install Python packages
+        run: pip install -r requirements.txt
+
+      - name: Cache voice model
+        id: model-cache
+        uses: actions/cache@v4
+        with:
+          path: models
+          key: kokoro-v1.0-int8
+
+      - name: Download voice model (first run only)
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p models
+          curl -fsSL -o models/kokoro.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx
+          curl -fsSL -o models/voices.bin  https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+
+      - name: Check the content bank
+        run: python -c "import sys; sys.path.insert(0,'content'); import bank; print('bank ok', len(bank.T))"
+
+      - name: Render, QC, upload to Drive, schedule on YouTube
+        env:
+          APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
+          APPS_SCRIPT_KEY: ${{ secrets.APPS_SCRIPT_KEY }}
+          IN_IDS: ${{ inputs.ids }}
+          IN_DATE: ${{ inputs.date }}
+          IN_FORCE: ${{ inputs.force }}
+        run: |
+          ARGS=()
+          if [ -n "$IN_IDS" ]; then ARGS+=(--ids "$IN_IDS"); elif [ -n "$IN_DATE" ]; then ARGS+=(--date "$IN_DATE"); fi
+          if [ "$IN_FORCE" = "true" ]; then ARGS+=(--force); fi
+          python tools/run_daily.py "${ARGS[@]}"
+
+      - name: Commit production log
+        if: always()
+        run: |
+          git config user.name  "finexplorer-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/production_log.jsonl 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "log: render run ${{ github.run_id }}"
+            git pull --rebase --autostash && git push
+          fi
+
+      - name: Keep QC reports from failed runs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qc-reports-${{ github.run_id }}
+          path: out/**/manifest.json
+          retention-days: 14
