@@ -23,6 +23,27 @@ def describe():
     return f'deployment {dep[:6]}...{dep[-6:]}, ends with {u[-5:]!r}'
 
 
+def _post(body, action):
+    """POST, then fetch Google's answer page ourselves (Apps Script replies with a 302 to script.googleusercontent.com).
+    Each step has its own short timeout and the answer page is retried, so one slow hop does not stall the whole run."""
+    t0 = time.time()
+    with httpx.Client(timeout=httpx.Timeout(120 if action == 'upload' else 60, connect=20), follow_redirects=False) as c:
+        r = c.post(url(), content=json.dumps(body), headers={'Content-Type': 'application/json'})
+        hops = 0
+        while r.status_code in (301, 302, 303, 307, 308) and hops < 5:
+            loc = str(r.url.join(r.headers['location'])); hops += 1
+            if action == 'ping': print(f'  ping: script answered in {time.time() - t0:.1f}s, fetching the result from {loc.split("/")[2]}')
+            err = None
+            for k in range(3):
+                try:
+                    r = httpx.get(loc, timeout=httpx.Timeout(40, connect=15), follow_redirects=False,
+                                  headers={'User-Agent': 'Mozilla/5.0 (finexplorer uploader)'}); err = None; break
+                except httpx.HTTPError as ex:
+                    err = ex; print(f'  result fetch try {k + 1} failed: {type(ex).__name__}')
+            if err: raise err
+        return r
+
+
 def ping_get():
     """GET ping, the same request as opening the link in a browser."""
     r = httpx.get(url(), params={'api': 'ping', 'key': os.environ['APPS_SCRIPT_KEY'].strip()}, follow_redirects=True, timeout=httpx.Timeout(60, connect=20))
@@ -36,8 +57,7 @@ def call(action, retries=3, **payload):
     last = None
     for i in range(retries):
         try:
-            r = httpx.post(url(), content=json.dumps(body), headers={'Content-Type': 'application/json'},
-                           follow_redirects=True, timeout=httpx.Timeout(180, connect=30) if action != 'ping' else httpx.Timeout(60, connect=20))
+            r = _post(body, action)
             r.raise_for_status()
             if 'application/json' not in r.headers.get('content-type', ''):
                 txt = r.text[:3000].lower()
