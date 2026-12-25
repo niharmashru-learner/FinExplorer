@@ -25,3 +25,6 @@
 {"id": "FX-018", "event": "attempt_failed", "attempt": 1, "error": "no_advice_language: guaranteed returns", "at": "2026-12-25T11:08:35+00:00"}
 {"id": "FX-018", "event": "attempt_failed", "attempt": 2, "error": "no_advice_language: guaranteed returns", "at": "2026-12-25T11:09:34+00:00"}
 {"id": "FX-018", "event": "failed", "error": "no_advice_language: guaranteed returns", "at": "2026-12-25T11:09:34+00:00"}
+{"id": "FX-018", "event": "attempt_failed", "attempt": 1, "error": "no_advice_language: guaranteed returns", "at": "2026-12-25T16:52:48+00:00"}
+{"id": "FX-018", "event": "attempt_failed", "attempt": 2, "error": "no_advice_language: guaranteed returns", "at": "2026-12-25T16:53:39+00:00"}
+{"id": "FX-018", "event": "failed", "error": "no_advice_language: guaranteed returns", "at": "2026-12-25T16:53:39+00:00"}
